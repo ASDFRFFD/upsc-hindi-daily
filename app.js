@@ -1,10 +1,14 @@
 const state = {
   dates: [],
+  months: [],
   currentDate: "",
+  currentMonth: "",
   pibData: null,
   ncertData: null,
-  activeTab: "pib", // "pib" | "quiz" | "ncert"
+  monthData: null,
+  activeTab: "pib", // "pib" | "quiz" | "monthly" | "ncert"
   quizSource: "pib", // "pib" | "ncert"
+  monthlyMode: "news", // "news" | "quiz"
   slideIndex: 0,
   direction: "next",
   answers: {},
@@ -14,6 +18,27 @@ const state = {
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
+
+const HINDI_MONTHS = {
+  "01": "जनवरी",
+  "02": "फ़रवरी",
+  "03": "मार्च",
+  "04": "अप्रैल",
+  "05": "मई",
+  "06": "जून",
+  "07": "जुलाई",
+  "08": "अगस्त",
+  "09": "सितंबर",
+  "10": "अक्टूबर",
+  "11": "नवंबर",
+  "12": "दिसंबर",
+};
+
+function formatMonthLabel(ym = "") {
+  const [y, m] = ym.split("-");
+  if (!y || !m) return ym;
+  return `${HINDI_MONTHS[m] || m} ${y}`;
+}
 
 function escapeHtml(str = "") {
   return String(str)
@@ -52,9 +77,14 @@ async function init() {
   try {
     const index = await fetchJson("data/index.json");
     state.dates = index.dates || [];
+    state.months = index.months || [];
     state.currentDate = index.latest || state.dates[0] || "";
+    state.currentMonth = index.latest_month || state.months[0] || state.currentDate.slice(0, 7);
     renderDateSelector();
-    await loadDateContent(state.currentDate);
+    await Promise.all([
+      loadDateContent(state.currentDate),
+      loadMonthContent(state.currentMonth),
+    ]);
   } catch (err) {
     $("#slideContent").innerHTML = `<div class="loading-card">डेटा लोड नहीं हो सका (${escapeHtml(err.message)})</div>`;
   }
@@ -75,7 +105,6 @@ function renderDateSelector() {
 async function loadDateContent(dateStr) {
   state.currentDate = dateStr;
   state.slideIndex = 0;
-  state.answers = {};
 
   try {
     state.pibData = await fetchJson(`data/pib-${dateStr}.json`);
@@ -100,6 +129,20 @@ async function loadDateContent(dateStr) {
   renderCurrentSlide();
 }
 
+async function loadMonthContent(ym) {
+  if (!ym) return;
+  state.currentMonth = ym;
+  try {
+    state.monthData = await fetchJson(`data/month-${ym}.json`);
+  } catch {
+    state.monthData = null;
+  }
+  if (state.activeTab === "monthly") {
+    state.slideIndex = 0;
+    renderCurrentSlide();
+  }
+}
+
 function getSlides() {
   if (state.activeTab === "pib") {
     return (state.pibData?.news || []).map((item, idx) => ({ kind: "pib", idx, item }));
@@ -110,10 +153,31 @@ function getSlides() {
       state.quizSource === "ncert"
         ? state.ncertData?.mcqs || []
         : state.pibData?.mcqs || [];
-    return items.map((q, idx) => ({ kind: "quiz", idx, q, total: items.length }));
+    return items.map((q, idx) => ({
+      kind: "quiz",
+      answerPrefix: state.quizSource,
+      idx,
+      q,
+      total: items.length,
+    }));
   }
 
-  // NCERT broken into clean readable slides
+  if (state.activeTab === "monthly") {
+    const mData = state.monthData;
+    if (!mData) return [];
+    if (state.monthlyMode === "quiz") {
+      const items = mData.mcqs || [];
+      return items.map((q, idx) => ({
+        kind: "monthly-quiz",
+        answerPrefix: `month-${state.currentMonth}`,
+        idx,
+        q,
+        total: items.length,
+      }));
+    }
+    return (mData.news || []).map((item, idx) => ({ kind: "monthly-news", idx, item }));
+  }
+
   const d = state.ncertData;
   if (!d) return [];
   const slides = [];
@@ -127,21 +191,85 @@ function getSlides() {
     });
   }
   if ((d.revision_notes || []).length) {
-    slides.push({
-      kind: "ncert-notes",
-      meta: d,
-      notes: d.revision_notes,
-    });
+    slides.push({ kind: "ncert-notes", meta: d, notes: d.revision_notes });
   }
   (d.mains_questions || []).forEach((mq, i) => {
-    slides.push({
-      kind: "ncert-mains",
-      meta: d,
-      qNo: i + 1,
-      mq,
-    });
+    slides.push({ kind: "ncert-mains", meta: d, qNo: i + 1, mq });
   });
   return slides;
+}
+
+function renderMonthlyHeaderControls() {
+  const monthOpts = state.months
+    .map(
+      (ym) =>
+        `<option value="${escapeHtml(ym)}" ${ym === state.currentMonth ? "selected" : ""}>${escapeHtml(formatMonthLabel(ym))}</option>`
+    )
+    .join("");
+  const newsCount = (state.monthData?.news || []).length;
+  const quizCount = (state.monthData?.mcqs || []).length;
+  return `
+    <div class="quiz-subtabs" style="justify-content:space-between;align-items:center;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="sub-pill ${state.monthlyMode === "news" ? "active" : ""}" data-mmode="news">📰 मासिक खबरें (${newsCount})</button>
+        <button class="sub-pill ${state.monthlyMode === "quiz" ? "active" : ""}" data-mmode="quiz">📝 मासिक क्विज़ (${quizCount})</button>
+      </div>
+      <select id="monthSelect" class="date-select" aria-label="महीना चुनें">${monthOpts}</select>
+    </div>
+  `;
+}
+
+function renderQuizCard(slide, slidesTotal, headerHtml) {
+  const q = slide.q;
+  const prefix = slide.answerPrefix;
+  const key = `${prefix}-${slide.idx}`;
+  const picked = state.answers[key];
+  const answered = picked !== undefined;
+  const labels = ["(a)", "(b)", "(c)", "(d)"];
+
+  const allItems =
+    prefix.startsWith("month-")
+      ? state.monthData?.mcqs || []
+      : state.quizSource === "ncert"
+      ? state.ncertData?.mcqs || []
+      : state.pibData?.mcqs || [];
+
+  let score = 0;
+  allItems.forEach((it, i) => {
+    if (state.answers[`${prefix}-${i}`] === it.correct_option_id) score++;
+  });
+
+  const optsHtml = (q.options || [])
+    .map((opt, oIdx) => {
+      let cls = "opt-btn";
+      if (answered) {
+        if (oIdx === q.correct_option_id) cls += " correct";
+        else if (oIdx === picked) cls += " wrong";
+      }
+      return `<button class="${cls}" type="button" data-oidx="${oIdx}" data-aprefix="${escapeHtml(prefix)}" ${answered ? "disabled" : ""}>${labels[oIdx] || ""} ${escapeHtml(opt)}</button>`;
+    })
+    .join("");
+
+  return `
+    <article class="slide-card ${state.direction === "prev" ? "anim-prev" : "anim-next"}">
+      ${headerHtml}
+      <div class="card-kicker">
+        <span class="slide-tag">${escapeHtml(q.type || "UPSC/PCS")} पैटर्न${q.day_date ? ` · ${escapeHtml(q.day_date)}` : ""}</span>
+        <span class="slide-num">प्रश्न ${slide.idx + 1} / ${slidesTotal}</span>
+      </div>
+      <p class="q-question">${escapeHtml(q.question)}</p>
+      <div class="opt-list">${optsHtml}</div>
+      ${
+        answered
+          ? `<div class="q-explain"><strong>व्याख्या:</strong> ${escapeHtml(q.explanation || "")}</div>`
+          : ""
+      }
+      <div class="score-banner">
+        <span><strong>आपका स्कोर:</strong> ${score} / ${allItems.length}</span>
+        <button id="resetQuizBtn" data-rprefix="${escapeHtml(prefix)}" class="sub-pill" type="button">क्विज़ रीसेट करें</button>
+      </div>
+    </article>
+  `;
 }
 
 function renderCurrentSlide() {
@@ -149,7 +277,9 @@ function renderCurrentSlide() {
   const container = $("#slideContent");
 
   if (!slides.length) {
-    container.innerHTML = `<div class="loading-card">इस सेक्शन के लिए आज डेटा उपलब्ध नहीं है।</div>`;
+    const extra = state.activeTab === "monthly" ? renderMonthlyHeaderControls() : "";
+    container.innerHTML = `<div class="slide-card">${extra}<p style="text-align:center;color:var(--ink-2)">इस सेक्शन के लिए अभी डेटा उपलब्ध नहीं है।</p></div>`;
+    bindDynamicControls(container);
     updateNavUI(0, 0);
     return;
   }
@@ -161,12 +291,14 @@ function renderCurrentSlide() {
   const animClass = state.direction === "prev" ? "anim-prev" : "anim-next";
   let html = "";
 
-  if (slide.kind === "pib") {
+  if (slide.kind === "pib" || slide.kind === "monthly-news") {
     const item = slide.item;
+    const isMonthly = slide.kind === "monthly-news";
     html = `
       <article class="slide-card ${animClass}">
+        ${isMonthly ? renderMonthlyHeaderControls() : ""}
         <div class="card-kicker">
-          <span class="slide-tag">${escapeHtml(item.gs_tag || "PIB करंट अफेयर्स")}</span>
+          <span class="slide-tag">${escapeHtml(item.gs_tag || "PIB करंट अफेयर्स")}${isMonthly && item.day_date ? ` · ${escapeHtml(item.day_date)}` : ""}</span>
           <span class="slide-num">खबर ${slide.idx + 1} / ${slides.length}</span>
         </div>
         <h1 class="slide-title">${escapeHtml(item.title)}</h1>
@@ -198,55 +330,15 @@ function renderCurrentSlide() {
       </article>
     `;
   } else if (slide.kind === "quiz") {
-    const q = slide.q;
-    const key = `${state.quizSource}-${slide.idx}`;
-    const picked = state.answers[key];
-    const answered = picked !== undefined;
-    const labels = ["(a)", "(b)", "(c)", "(d)"];
-
-    const allItems =
-      state.quizSource === "ncert"
-        ? state.ncertData?.mcqs || []
-        : state.pibData?.mcqs || [];
-    let score = 0;
-    allItems.forEach((it, i) => {
-      if (state.answers[`${state.quizSource}-${i}`] === it.correct_option_id) score++;
-    });
-
-    const optsHtml = (q.options || [])
-      .map((opt, oIdx) => {
-        let cls = "opt-btn";
-        if (answered) {
-          if (oIdx === q.correct_option_id) cls += " correct";
-          else if (oIdx === picked) cls += " wrong";
-        }
-        return `<button class="${cls}" type="button" data-oidx="${oIdx}" ${answered ? "disabled" : ""}>${labels[oIdx] || ""} ${escapeHtml(opt)}</button>`;
-      })
-      .join("");
-
-    html = `
-      <article class="slide-card ${animClass}">
-        <div class="quiz-subtabs">
-          <button class="sub-pill ${state.quizSource === "pib" ? "active" : ""}" data-qsrc="pib">PIB क्विज़</button>
-          <button class="sub-pill ${state.quizSource === "ncert" ? "active" : ""}" data-qsrc="ncert">NCERT क्विज़</button>
-        </div>
-        <div class="card-kicker">
-          <span class="slide-tag">${escapeHtml(q.type || "UPSC/PCS")} पैटर्न</span>
-          <span class="slide-num">प्रश्न ${slide.idx + 1} / ${slide.total}</span>
-        </div>
-        <p class="q-question">${escapeHtml(q.question)}</p>
-        <div class="opt-list">${optsHtml}</div>
-        ${
-          answered
-            ? `<div class="q-explain"><strong>व्याख्या:</strong> ${escapeHtml(q.explanation || "")}</div>`
-            : ""
-        }
-        <div class="score-banner">
-          <span><strong>आपका स्कोर:</strong> ${score} / ${allItems.length}</span>
-          <button id="resetQuizBtn" class="sub-pill" type="button">क्विज़ रीसेट करें</button>
-        </div>
-      </article>
+    const headerHtml = `
+      <div class="quiz-subtabs">
+        <button class="sub-pill ${state.quizSource === "pib" ? "active" : ""}" data-qsrc="pib">PIB क्विज़</button>
+        <button class="sub-pill ${state.quizSource === "ncert" ? "active" : ""}" data-qsrc="ncert">NCERT क्विज़</button>
+      </div>
     `;
+    html = renderQuizCard(slide, slides.length, headerHtml);
+  } else if (slide.kind === "monthly-quiz") {
+    html = renderQuizCard(slide, slides.length, renderMonthlyHeaderControls());
   } else if (slide.kind === "ncert-para") {
     const d = slide.meta;
     html = `
@@ -303,12 +395,17 @@ function renderCurrentSlide() {
   }
 
   container.innerHTML = html;
+  bindDynamicControls(container);
+  updateNavUI(state.slideIndex, slides.length);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
 
-  // Bind quiz dynamic controls
+function bindDynamicControls(container) {
   container.querySelectorAll(".opt-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const oIdx = Number(btn.dataset.oidx);
-      state.answers[`${state.quizSource}-${state.slideIndex}`] = oIdx;
+      const prefix = btn.dataset.aprefix;
+      state.answers[`${prefix}-${state.slideIndex}`] = oIdx;
       state.direction = "none";
       renderCurrentSlide();
     });
@@ -323,20 +420,34 @@ function renderCurrentSlide() {
     });
   });
 
+  container.querySelectorAll("[data-mmode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.monthlyMode = btn.dataset.mmode;
+      state.slideIndex = 0;
+      state.direction = "next";
+      renderCurrentSlide();
+    });
+  });
+
+  const mSelect = container.querySelector("#monthSelect");
+  if (mSelect) {
+    mSelect.addEventListener("change", (e) => {
+      loadMonthContent(e.target.value);
+    });
+  }
+
   const resetBtn = $("#resetQuizBtn");
   if (resetBtn) {
     resetBtn.addEventListener("click", () => {
+      const prefix = resetBtn.dataset.rprefix;
       Object.keys(state.answers).forEach((k) => {
-        if (k.startsWith(`${state.quizSource}-`)) delete state.answers[k];
+        if (k.startsWith(`${prefix}-`)) delete state.answers[k];
       });
       state.slideIndex = 0;
       state.direction = "prev";
       renderCurrentSlide();
     });
   }
-
-  updateNavUI(state.slideIndex, slides.length);
-  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function updateNavUI(idx, total) {
@@ -361,15 +472,17 @@ function updateNavUI(idx, total) {
   nextBtn.disabled = idx === total - 1;
 
   dotsBox.innerHTML = "";
-  for (let i = 0; i < total; i++) {
-    const dot = document.createElement("span");
-    dot.className = `dot ${i === idx ? "active" : ""}`;
-    dot.onclick = () => {
-      state.direction = i >= state.slideIndex ? "next" : "prev";
-      state.slideIndex = i;
-      renderCurrentSlide();
-    };
-    dotsBox.appendChild(dot);
+  if (total <= 18) {
+    for (let i = 0; i < total; i++) {
+      const dot = document.createElement("span");
+      dot.className = `dot ${i === idx ? "active" : ""}`;
+      dot.onclick = () => {
+        state.direction = i >= state.slideIndex ? "next" : "prev";
+        state.slideIndex = i;
+        renderCurrentSlide();
+      };
+      dotsBox.appendChild(dot);
+    }
   }
 }
 
@@ -418,13 +531,11 @@ function bindEvents() {
     loadDateContent(e.target.value);
   });
 
-  // Keyboard navigation
   document.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft") goPrev();
     else if (e.key === "ArrowRight") goNext();
   });
 
-  // Touch swipe navigation
   let touchStartX = 0;
   let touchStartY = 0;
   const stage = $("#swipeStage");

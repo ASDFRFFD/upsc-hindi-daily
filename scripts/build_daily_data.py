@@ -1,4 +1,5 @@
 import datetime
+import glob
 import json
 import os
 import shutil
@@ -15,7 +16,60 @@ def run_step(script_name: str, out_md: str) -> None:
     subprocess.run([sys.executable, script_path, out_md], check=True)
 
 
-def update_index(today_str: str) -> None:
+def build_monthly_archives() -> list[str]:
+    """Merge all daily PIB JSONs per YYYY-MM into month-YYYY-MM.json (deduplicated news + all MCQs)."""
+    daily_files = sorted(glob.glob(os.path.join(DATA_DIR, "pib-????-??-??.json")))
+    by_month: dict[str, list[str]] = {}
+    for path in daily_files:
+        fname = os.path.basename(path)
+        ym = fname[4:11]  # YYYY-MM
+        by_month.setdefault(ym, []).append(path)
+
+    months = sorted(by_month.keys(), reverse=True)
+    for ym in months:
+        seen_links: set[str] = set()
+        seen_questions: set[str] = set()
+        merged_news: list[dict] = []
+        merged_mcqs: list[dict] = []
+
+        # Newest day first inside monthly capsule
+        for path in sorted(by_month[ym], reverse=True):
+            with open(path, "r", encoding="utf-8") as f:
+                day_data = json.load(f)
+            day_date = day_data.get("date", "")
+            for n in day_data.get("news", []):
+                key = n.get("link") or n.get("title", "")
+                if key and key in seen_links:
+                    continue
+                if key:
+                    seen_links.add(key)
+                item = dict(n)
+                item["day_date"] = day_date
+                merged_news.append(item)
+
+            for q in day_data.get("mcqs", []):
+                qkey = q.get("question", "")
+                if qkey and qkey in seen_questions:
+                    continue
+                if qkey:
+                    seen_questions.add(qkey)
+                q_item = dict(q)
+                q_item["day_date"] = day_date
+                merged_mcqs.append(q_item)
+
+        month_payload = {
+            "month": ym,
+            "days_count": len(by_month[ym]),
+            "news": merged_news,
+            "mcqs": merged_mcqs,
+        }
+        with open(os.path.join(DATA_DIR, f"month-{ym}.json"), "w", encoding="utf-8") as f:
+            json.dump(month_payload, f, ensure_ascii=False, indent=2)
+
+    return months
+
+
+def update_index(today_str: str, months: list[str]) -> None:
     index_path = os.path.join(DATA_DIR, "index.json")
     dates: list[str] = []
     if os.path.exists(index_path):
@@ -23,9 +77,19 @@ def update_index(today_str: str) -> None:
             dates = json.load(f).get("dates", [])
     if today_str not in dates:
         dates.insert(0, today_str)
-    dates = sorted(set(dates), reverse=True)[:60]
+    dates = sorted(set(dates), reverse=True)[:90]
     with open(index_path, "w", encoding="utf-8") as f:
-        json.dump({"latest": dates[0], "dates": dates}, f, ensure_ascii=False, indent=2)
+        json.dump(
+            {
+                "latest": dates[0],
+                "dates": dates,
+                "latest_month": months[0] if months else today_str[:7],
+                "months": months,
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
 
 
 def main() -> int:
@@ -58,8 +122,9 @@ def main() -> int:
         if path.startswith("_tmp_"):
             os.remove(os.path.join(DATA_DIR, path))
 
-    update_index(today_str)
-    print(f"Website data updated for {today_str} in {DATA_DIR}")
+    months = build_monthly_archives()
+    update_index(today_str, months)
+    print(f"Website daily + monthly data updated for {today_str} (months: {months})")
     return 0
 
 
