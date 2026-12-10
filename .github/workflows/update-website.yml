@@ -3,8 +3,7 @@ name: Daily Website Auto-Update (PIB & NCERT)
 on:
   schedule:
     # Roz subah 11:45 AM IST (06:15 UTC) aur dopahar 2:05 PM IST (08:35 UTC)
-    - cron: "30 4 * * *" 
-    - cron: "30 4 * * *" 
+    - cron: "30 4 * * *"  
   workflow_dispatch:
 
 permissions:
