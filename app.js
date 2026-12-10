@@ -250,8 +250,14 @@ function renderQuizCard(slide, slidesTotal, headerHtml) {
     })
     .join("");
 
+  const animClass =
+    state.direction === "prev"
+      ? "anim-prev"
+      : state.direction === "next"
+      ? "anim-next"
+      : "";
   return `
-    <article class="slide-card ${state.direction === "prev" ? "anim-prev" : "anim-next"}">
+    <article class="slide-card ${animClass}">
       ${headerHtml}
       <div class="card-kicker">
         <span class="slide-tag">${escapeHtml(q.type || "UPSC/PCS")} पैटर्न${q.day_date ? ` · ${escapeHtml(q.day_date)}` : ""}</span>
@@ -288,7 +294,12 @@ function renderCurrentSlide() {
   if (state.slideIndex < 0) state.slideIndex = 0;
 
   const slide = slides[state.slideIndex];
-  const animClass = state.direction === "prev" ? "anim-prev" : "anim-next";
+  const animClass =
+    state.direction === "prev"
+      ? "anim-prev"
+      : state.direction === "next"
+      ? "anim-next"
+      : "";
   let html = "";
 
   if (slide.kind === "pib" || slide.kind === "monthly-news") {
@@ -477,29 +488,45 @@ function updateNavUI(idx, total) {
       const dot = document.createElement("span");
       dot.className = `dot ${i === idx ? "active" : ""}`;
       dot.onclick = () => {
-        state.direction = i >= state.slideIndex ? "next" : "prev";
-        state.slideIndex = i;
-        renderCurrentSlide();
+        const dir = i >= state.slideIndex ? "next" : "prev";
+        flipToSlide(i, dir);
       };
       dotsBox.appendChild(dot);
     }
   }
 }
 
+let flipTimer = null;
+function flipToSlide(targetIdx, dir) {
+  if (flipTimer) clearTimeout(flipTimer);
+  const currentCard = $("#slideContent .slide-card");
+  state.direction = dir;
+
+  if (!currentCard) {
+    state.slideIndex = targetIdx;
+    renderCurrentSlide();
+    return;
+  }
+
+  currentCard.classList.remove("anim-next", "anim-prev");
+  currentCard.classList.add(dir === "prev" ? "anim-exit-prev" : "anim-exit-next");
+  flipTimer = setTimeout(() => {
+    state.slideIndex = targetIdx;
+    renderCurrentSlide();
+    flipTimer = null;
+  }, 135);
+}
+
 function goPrev() {
   if (state.slideIndex > 0) {
-    state.direction = "prev";
-    state.slideIndex -= 1;
-    renderCurrentSlide();
+    flipToSlide(state.slideIndex - 1, "prev");
   }
 }
 
 function goNext() {
   const total = getSlides().length;
   if (state.slideIndex < total - 1) {
-    state.direction = "next";
-    state.slideIndex += 1;
-    renderCurrentSlide();
+    flipToSlide(state.slideIndex + 1, "next");
   }
 }
 

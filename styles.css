@@ -176,11 +176,13 @@ html, body {
   padding: 18px 16px;
   overflow-x: hidden;
   touch-action: pan-y;
+  perspective: 1400px;
 }
 
 .slide-wrapper {
   width: 100%;
   max-width: 780px;
+  transform-style: preserve-3d;
 }
 
 .slide-card {
@@ -190,18 +192,39 @@ html, body {
   border-radius: 14px;
   padding: clamp(20px, 4vw, 34px);
   box-shadow: var(--shadow);
+  backface-visibility: hidden;
+  transform-origin: center center;
+  will-change: transform, opacity;
 }
 
-.anim-next { animation: slideInRight 0.22s ease-out; }
-.anim-prev { animation: slideInLeft 0.22s ease-out; }
-
-@keyframes slideInRight {
-  from { opacity: 0; transform: translateX(26px); }
-  to { opacity: 1; transform: translateX(0); }
+.anim-next {
+  animation: flipInNext 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-@keyframes slideInLeft {
-  from { opacity: 0; transform: translateX(-26px); }
-  to { opacity: 1; transform: translateX(0); }
+.anim-prev {
+  animation: flipInPrev 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-exit-next {
+  animation: flipOutNext 0.14s ease-in forwards;
+}
+.anim-exit-prev {
+  animation: flipOutPrev 0.14s ease-in forwards;
+}
+
+@keyframes flipOutNext {
+  from { opacity: 1; transform: rotateY(0deg) scale(1); }
+  to { opacity: 0; transform: rotateY(-38deg) scale(0.95); }
+}
+@keyframes flipInNext {
+  from { opacity: 0; transform: rotateY(42deg) scale(0.95); }
+  to { opacity: 1; transform: rotateY(0deg) scale(1); }
+}
+@keyframes flipOutPrev {
+  from { opacity: 1; transform: rotateY(0deg) scale(1); }
+  to { opacity: 0; transform: rotateY(38deg) scale(0.95); }
+}
+@keyframes flipInPrev {
+  from { opacity: 0; transform: rotateY(-42deg) scale(0.95); }
+  to { opacity: 1; transform: rotateY(0deg) scale(1); }
 }
 
 .card-kicker {
