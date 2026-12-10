@@ -54,6 +54,8 @@ function applyTheme(theme) {
   localStorage.setItem("upsc_theme", theme);
   $("#themeToggle").textContent = theme === "night" ? "☀️" : "🌙";
   $("#themeToggle").title = theme === "night" ? "Day Mode चालू करें" : "Night Mode चालू करें";
+  const metaTheme = $("#metaThemeColor");
+  if (metaTheme) metaTheme.setAttribute("content", theme === "night" ? "#161c26" : "#fffdf8");
 }
 
 function applyFontSize(size) {
@@ -63,10 +65,14 @@ function applyFontSize(size) {
   localStorage.setItem("upsc_font", String(clamped));
 }
 
+const jsonCache = new Map();
 async function fetchJson(url) {
+  if (jsonCache.has(url)) return jsonCache.get(url);
   const res = await fetch(`${url}?t=${Date.now()}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  const data = await res.json();
+  jsonCache.set(url, data);
+  return data;
 }
 
 async function init() {
@@ -408,7 +414,7 @@ function renderCurrentSlide() {
   container.innerHTML = html;
   bindDynamicControls(container);
   updateNavUI(state.slideIndex, slides.length);
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (window.scrollY > 24) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function bindDynamicControls(container) {
@@ -514,7 +520,7 @@ function flipToSlide(targetIdx, dir) {
     state.slideIndex = targetIdx;
     renderCurrentSlide();
     flipTimer = null;
-  }, 135);
+  }, 105);
 }
 
 function goPrev() {
