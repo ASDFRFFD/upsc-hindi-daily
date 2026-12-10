@@ -1,106 +1,73 @@
 <!doctype html>
-<html lang="hi">
+<html lang="hi" data-theme="day">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>PIB · NCERT डेली UPSC हिंदी | Current Affairs & Quiz</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>UPSC हिंदी डेली · PIB, NCERT & लाइव क्विज़</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='%23121641'/%3E%3Ccircle cx='12' cy='12' r='4' fill='%23fb8849'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
 
-  <header class="mast">
-    <div class="mast-inner">
-      <a class="brand" href="#top">
-        <svg class="chakra-sm" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-          <circle cx="12" cy="12" r="2.2" fill="#fb8849" />
-        </svg>
-        <span class="brand-name">upsc·hindi</span>
-      </a>
-      <span class="slug" id="dateBadge">LOADING...</span>
-
-      <div class="mast-search" role="search">
-        <svg class="s-ico" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7" />
-          <path d="M12.8 12.8L17 17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-        </svg>
-        <input id="searchInput" type="search" placeholder="खोजें (योजना, मंत्रालय, #GS, विषय)..." autocomplete="off" />
+  <div class="app-shell">
+    <!-- Top Minimal Header -->
+    <header class="topbar">
+      <div class="top-left">
+        <a class="brand" href="#top">
+          <svg class="chakra-sm" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <circle cx="12" cy="12" r="2.3" fill="#fb8849" />
+          </svg>
+          <span>upsc·hindi</span>
+        </a>
+        <select id="dateSelect" class="date-select" aria-label="तारीख चुनें"></select>
       </div>
 
-      <div class="tg-links">
-        <a class="tg-pill" href="https://t.me/pibhindii" target="_blank" rel="noopener">@pibhindii</a>
-        <a class="tg-pill tg-ncert" href="https://t.me/ncertbyvaibhav" target="_blank" rel="noopener">@ncertbyvaibhav</a>
+      <nav class="mode-tabs" role="tablist">
+        <button class="tab active" data-tab="pib" role="tab" aria-selected="true">📰 PIB</button>
+        <button class="tab" data-tab="quiz" role="tab" aria-selected="false">📝 क्विज़</button>
+        <button class="tab" data-tab="ncert" role="tab" aria-selected="false">📘 NCERT</button>
+      </nav>
+
+      <div class="top-tools">
+        <button id="fontMinus" class="tool-btn" type="button" title="फ़ॉन्ट छोटा करें" aria-label="फ़ॉन्ट छोटा करें">A-</button>
+        <button id="fontPlus" class="tool-btn" type="button" title="फ़ॉन्ट बड़ा करें" aria-label="फ़ॉन्ट बड़ा करें">A+</button>
+        <button id="themeToggle" class="tool-btn theme-btn" type="button" title="Day / Night Mode" aria-label="Day या Night मोड बदलें">🌙</button>
       </div>
+    </header>
+
+    <!-- Thin Progress Line -->
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progressFill"></div>
     </div>
-  </header>
 
-  <main class="container" id="top">
-    <section class="hero">
-      <div class="hero-kicker">DAILY UPSC · STATE PCS CAPSULE</div>
-      <h1>दैनिक करंट अफेयर्स, NCERT एवं अभ्यास क्विज़</h1>
-      <p class="hero-sub">सरकारी PIB विज्ञप्तियाँ, बेसिक NCERT नोट्स और परीक्षा-पैटर्न क्विज़ — तेज़, साफ़ और बिना विज्ञापन के।</p>
-
-      <div class="controls-bar">
-        <nav class="tabs" role="tablist" aria-label="Content Sections">
-          <button class="tab active" data-tab="pib" role="tab" aria-selected="true">
-            📰 आज की PIB <span class="tab-count" id="pibCount">0</span>
-          </button>
-          <button class="tab" data-tab="quiz" role="tab" aria-selected="false">
-            📝 लाइव क्विज़ <span class="tab-count" id="quizCount">0</span>
-          </button>
-          <button class="tab" data-tab="ncert" role="tab" aria-selected="false">
-            📘 NCERT क्लास <span class="tab-count" id="ncertDayBadge">Day 1</span>
-          </button>
-        </nav>
-
-        <div class="date-select-wrap">
-          <label for="dateSelect" class="mono-lbl">तारीख:</label>
-          <select id="dateSelect" class="date-select" aria-label="Select Date"></select>
-        </div>
+    <!-- Single-Card Full-Screen Stage (Swipeable) -->
+    <main class="stage" id="swipeStage">
+      <div class="slide-wrapper" id="slideContent">
+        <div class="loading-card">लोड हो रहा है...</div>
       </div>
-    </section>
+    </main>
 
-    <!-- TAB 1: PIB CURRENT AFFAIRS -->
-    <section id="tab-pib" class="panel active">
-      <div class="filter-pills" id="gsFilterBar"></div>
-      <div id="pibList" class="card-grid"></div>
-    </section>
+    <!-- Bottom Slide Navigation Bar -->
+    <footer class="bottom-nav">
+      <button id="prevBtn" class="nav-btn" type="button" aria-label="पिछला स्लाइड">
+        <span>←</span> <span class="nav-lbl">पिछला</span>
+      </button>
 
-    <!-- TAB 2: INTERACTIVE QUIZ -->
-    <section id="tab-quiz" class="panel">
-      <div class="quiz-header-card">
-        <div>
-          <div class="mono-lbl">INTERACTIVE MOCK TEST</div>
-          <h2 id="quizTitle">आज का UPSC / PCS क्विज़</h2>
-        </div>
-        <div class="score-box">
-          <div class="score-num"><span id="scoreVal">0</span> / <span id="scoreTotal">0</span></div>
-          <div class="score-lbl">सही उत्तर</div>
-          <button id="resetQuizBtn" class="btn-outline" type="button">रीसेट करें</button>
-        </div>
+      <div class="slide-meta">
+        <span id="slideCounter" class="counter-pill">01 / 10</span>
+        <div class="dots" id="slideDots" aria-hidden="true"></div>
       </div>
-      <div class="quiz-mode-switch">
-        <button class="mode-pill active" data-quiz-source="pib">PIB करंट अफेयर्स क्विज़</button>
-        <button class="mode-pill" data-quiz-source="ncert">NCERT अध्याय क्विज़</button>
-      </div>
-      <div id="quizList" class="quiz-stack"></div>
-    </section>
 
-    <!-- TAB 3: NCERT DAILY CHAPTER -->
-    <section id="tab-ncert" class="panel">
-      <div id="ncertContent"></div>
-    </section>
-  </main>
-
-  <footer class="foot">
-    <span>UPSC · PCS हिंदी स्व-अध्ययन पोर्टल</span>
-    <span>स्रोत: PIB (pib.gov.in) एवं NCERT</span>
-  </footer>
+      <button id="nextBtn" class="nav-btn nav-primary" type="button" aria-label="अगला स्लाइड">
+        <span class="nav-lbl">अगला</span> <span>→</span>
+      </button>
+    </footer>
+  </div>
 
   <script src="app.js"></script>
 </body>

@@ -3,11 +3,13 @@ const state = {
   currentDate: "",
   pibData: null,
   ncertData: null,
-  activeTab: "pib",
-  activeGsFilter: "ALL",
-  searchQuery: "",
-  quizSource: "pib",
+  activeTab: "pib", // "pib" | "quiz" | "ncert"
+  quizSource: "pib", // "pib" | "ncert"
+  slideIndex: 0,
+  direction: "next",
   answers: {},
+  theme: localStorage.getItem("upsc_theme") || "day",
+  fontSize: Number(localStorage.getItem("upsc_font")) || 19,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -21,6 +23,21 @@ function escapeHtml(str = "") {
     .replace(/"/g, "&quot;");
 }
 
+function applyTheme(theme) {
+  state.theme = theme;
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem("upsc_theme", theme);
+  $("#themeToggle").textContent = theme === "night" ? "☀️" : "🌙";
+  $("#themeToggle").title = theme === "night" ? "Day Mode चालू करें" : "Night Mode चालू करें";
+}
+
+function applyFontSize(size) {
+  const clamped = Math.max(15, Math.min(26, size));
+  state.fontSize = clamped;
+  document.documentElement.style.setProperty("--reader-size", `${clamped}px`);
+  localStorage.setItem("upsc_font", String(clamped));
+}
+
 async function fetchJson(url) {
   const res = await fetch(`${url}?t=${Date.now()}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -28,7 +45,10 @@ async function fetchJson(url) {
 }
 
 async function init() {
+  applyTheme(state.theme);
+  applyFontSize(state.fontSize);
   bindEvents();
+
   try {
     const index = await fetchJson("data/index.json");
     state.dates = index.dates || [];
@@ -36,7 +56,7 @@ async function init() {
     renderDateSelector();
     await loadDateContent(state.currentDate);
   } catch (err) {
-    $("#pibList").innerHTML = `<div class="empty-state">डेटा लोड नहीं हो सका (${escapeHtml(err.message)})</div>`;
+    $("#slideContent").innerHTML = `<div class="loading-card">डेटा लोड नहीं हो सका (${escapeHtml(err.message)})</div>`;
   }
 }
 
@@ -54,8 +74,8 @@ function renderDateSelector() {
 
 async function loadDateContent(dateStr) {
   state.currentDate = dateStr;
+  state.slideIndex = 0;
   state.answers = {};
-  $("#dateBadge").textContent = dateStr || "DAILY";
 
   try {
     state.pibData = await fetchJson(`data/pib-${dateStr}.json`);
@@ -77,250 +97,359 @@ async function loadDateContent(dateStr) {
     }
   }
 
-  $("#pibCount").textContent = (state.pibData?.news || []).length;
-  updateQuizCountBadge();
-  $("#ncertDayBadge").textContent = state.ncertData ? `Day ${state.ncertData.day}` : "NCERT";
-
-  renderGsFilters();
-  renderPibList();
-  renderQuiz();
-  renderNcert();
+  renderCurrentSlide();
 }
 
-function renderGsFilters() {
-  const tags = new Set(["ALL"]);
-  (state.pibData?.news || []).forEach((n) => {
-    if (n.gs_tag) tags.add(n.gs_tag);
-  });
+function getSlides() {
+  if (state.activeTab === "pib") {
+    return (state.pibData?.news || []).map((item, idx) => ({ kind: "pib", idx, item }));
+  }
 
-  const bar = $("#gsFilterBar");
-  bar.innerHTML = "";
-  tags.forEach((tag) => {
-    const btn = document.createElement("button");
-    btn.className = `filter-pill ${state.activeGsFilter === tag ? "active" : ""}`;
-    btn.textContent = tag === "ALL" ? "सभी विषय" : tag;
-    btn.onclick = () => {
-      state.activeGsFilter = tag;
-      renderGsFilters();
-      renderPibList();
-    };
-    bar.appendChild(btn);
+  if (state.activeTab === "quiz") {
+    const items =
+      state.quizSource === "ncert"
+        ? state.ncertData?.mcqs || []
+        : state.pibData?.mcqs || [];
+    return items.map((q, idx) => ({ kind: "quiz", idx, q, total: items.length }));
+  }
+
+  // NCERT broken into clean readable slides
+  const d = state.ncertData;
+  if (!d) return [];
+  const slides = [];
+  const paras = d.understanding_paragraphs || [];
+  for (let i = 0; i < paras.length; i += 2) {
+    slides.push({
+      kind: "ncert-para",
+      meta: d,
+      part: Math.floor(i / 2) + 1,
+      paras: paras.slice(i, i + 2),
+    });
+  }
+  if ((d.revision_notes || []).length) {
+    slides.push({
+      kind: "ncert-notes",
+      meta: d,
+      notes: d.revision_notes,
+    });
+  }
+  (d.mains_questions || []).forEach((mq, i) => {
+    slides.push({
+      kind: "ncert-mains",
+      meta: d,
+      qNo: i + 1,
+      mq,
+    });
   });
+  return slides;
 }
 
-function renderPibList() {
-  const list = $("#pibList");
-  const news = state.pibData?.news || [];
-  const q = state.searchQuery.trim().toLowerCase();
+function renderCurrentSlide() {
+  const slides = getSlides();
+  const container = $("#slideContent");
 
-  const filtered = news.filter((item) => {
-    const matchTag = state.activeGsFilter === "ALL" || item.gs_tag === state.activeGsFilter;
-    if (!matchTag) return false;
-    if (!q) return true;
-    const blob = [item.title, item.ministry, item.gs_tag, item.prelims_fact, ...(item.bullets || [])]
-      .join(" ")
-      .toLowerCase();
-    return blob.includes(q);
-  });
-
-  if (!filtered.length) {
-    list.innerHTML = `<div class="empty-state">कोई खबर नहीं मिली। फ़िल्टर या सर्च बदलकर देखें।</div>`;
+  if (!slides.length) {
+    container.innerHTML = `<div class="loading-card">इस सेक्शन के लिए आज डेटा उपलब्ध नहीं है।</div>`;
+    updateNavUI(0, 0);
     return;
   }
 
-  list.innerHTML = filtered
-    .map(
-      (item, idx) => `
-      <article class="card">
-        <div class="card-top">
-          <span class="card-num">NEWS #${String(idx + 1).padStart(2, "0")}</span>
-          ${item.gs_tag ? `<span class="gs-badge">${escapeHtml(item.gs_tag)}</span>` : ""}
+  if (state.slideIndex >= slides.length) state.slideIndex = slides.length - 1;
+  if (state.slideIndex < 0) state.slideIndex = 0;
+
+  const slide = slides[state.slideIndex];
+  const animClass = state.direction === "prev" ? "anim-prev" : "anim-next";
+  let html = "";
+
+  if (slide.kind === "pib") {
+    const item = slide.item;
+    html = `
+      <article class="slide-card ${animClass}">
+        <div class="card-kicker">
+          <span class="slide-tag">${escapeHtml(item.gs_tag || "PIB करंट अफेयर्स")}</span>
+          <span class="slide-num">खबर ${slide.idx + 1} / ${slides.length}</span>
         </div>
-        <h3>${escapeHtml(item.title)}</h3>
-        <div class="card-meta">
+        <h1 class="slide-title">${escapeHtml(item.title)}</h1>
+        <div class="slide-meta">
           <strong>मंत्रालय:</strong> ${escapeHtml(item.ministry || "भारत सरकार")}
           ${item.date ? ` &nbsp;|&nbsp; <strong>दिनांक:</strong> ${escapeHtml(item.date)}` : ""}
         </div>
-        <ul>
-          ${(item.bullets || []).map((b) => `<li>${escapeHtml(b)}</li>`).join("")}
-        </ul>
-        ${
-          item.prelims_fact
-            ? `<div class="prelims-box"><strong>Prelims विशेष:</strong> ${escapeHtml(item.prelims_fact)}</div>`
-            : ""
-        }
-        ${
-          item.link
-            ? `<div class="card-foot"><a class="src-link" href="${escapeHtml(item.link)}" target="_blank" rel="noopener">आधिकारिक PIB लिंक →</a></div>`
-            : ""
-        }
-      </article>
-    `
-    )
-    .join("");
-}
-
-function getActiveQuizItems() {
-  if (state.quizSource === "ncert") {
-    return state.ncertData?.mcqs || [];
-  }
-  return state.pibData?.mcqs || [];
-}
-
-function updateQuizCountBadge() {
-  const total = getActiveQuizItems().length;
-  $("#quizCount").textContent = total;
-}
-
-function renderQuiz() {
-  const items = getActiveQuizItems();
-  updateQuizCountBadge();
-  $("#quizTitle").textContent =
-    state.quizSource === "ncert" && state.ncertData
-      ? `NCERT Day ${state.ncertData.day}: ${state.ncertData.chapter}`
-      : `PIB करंट अफेयर्स क्विज़ (${state.currentDate})`;
-
-  const list = $("#quizList");
-  if (!items.length) {
-    list.innerHTML = `<div class="empty-state">इस सेक्शन के लिए आज कोई क्विज़ उपलब्ध नहीं है।</div>`;
-    $("#scoreVal").textContent = "0";
-    $("#scoreTotal").textContent = "0";
-    return;
-  }
-
-  let correctCount = 0;
-  items.forEach((q, idx) => {
-    const key = `${state.quizSource}-${idx}`;
-    if (state.answers[key] === q.correct_option_id) correctCount++;
-  });
-  $("#scoreVal").textContent = correctCount;
-  $("#scoreTotal").textContent = items.length;
-
-  list.innerHTML = items
-    .map((q, idx) => {
-      const key = `${state.quizSource}-${idx}`;
-      const picked = state.answers[key];
-      const answered = picked !== undefined;
-      const labels = ["(a)", "(b)", "(c)", "(d)"];
-
-      const optsHtml = (q.options || [])
-        .map((opt, oIdx) => {
-          let cls = "opt-btn";
-          if (answered) {
-            if (oIdx === q.correct_option_id) cls += " correct";
-            else if (oIdx === picked) cls += " wrong";
+        <div class="slide-body">
+          <ul>
+            ${(item.bullets || []).map((b) => `<li>${escapeHtml(b)}</li>`).join("")}
+          </ul>
+          ${
+            item.prelims_fact
+              ? `<div class="prelims-strip"><strong>Prelims विशेष:</strong> ${escapeHtml(item.prelims_fact)}</div>`
+              : ""
           }
-          return `<button class="${cls}" type="button" data-qidx="${idx}" data-oidx="${oIdx}" ${answered ? "disabled" : ""}>${labels[oIdx] || ""} ${escapeHtml(opt)}</button>`;
-        })
-        .join("");
-
-      return `
-        <div class="q-card">
-          <div class="q-type">प्रश्न ${idx + 1} · ${escapeHtml(q.type || "UPSC/PCS")} पैटर्न</div>
-          <p class="q-text">${escapeHtml(q.question)}</p>
-          <div class="opt-list">${optsHtml}</div>
-          <div class="q-explain ${answered ? "show" : ""}">
-            <strong>व्याख्या:</strong> ${escapeHtml(q.explanation || "")}
+        </div>
+        <div class="card-actions">
+          ${
+            item.link
+              ? `<a class="src-link" href="${escapeHtml(item.link)}" target="_blank" rel="noopener">आधिकारिक PIB पढ़ें →</a>`
+              : `<span></span>`
+          }
+          <div class="tg-mini-links">
+            <a href="https://t.me/pibhindii" target="_blank" rel="noopener">@pibhindii</a>
+            <a href="https://t.me/ncertbyvaibhav" target="_blank" rel="noopener">@ncertbyvaibhav</a>
           </div>
         </div>
-      `;
-    })
-    .join("");
+      </article>
+    `;
+  } else if (slide.kind === "quiz") {
+    const q = slide.q;
+    const key = `${state.quizSource}-${slide.idx}`;
+    const picked = state.answers[key];
+    const answered = picked !== undefined;
+    const labels = ["(a)", "(b)", "(c)", "(d)"];
 
-  list.querySelectorAll(".opt-btn").forEach((btn) => {
+    const allItems =
+      state.quizSource === "ncert"
+        ? state.ncertData?.mcqs || []
+        : state.pibData?.mcqs || [];
+    let score = 0;
+    allItems.forEach((it, i) => {
+      if (state.answers[`${state.quizSource}-${i}`] === it.correct_option_id) score++;
+    });
+
+    const optsHtml = (q.options || [])
+      .map((opt, oIdx) => {
+        let cls = "opt-btn";
+        if (answered) {
+          if (oIdx === q.correct_option_id) cls += " correct";
+          else if (oIdx === picked) cls += " wrong";
+        }
+        return `<button class="${cls}" type="button" data-oidx="${oIdx}" ${answered ? "disabled" : ""}>${labels[oIdx] || ""} ${escapeHtml(opt)}</button>`;
+      })
+      .join("");
+
+    html = `
+      <article class="slide-card ${animClass}">
+        <div class="quiz-subtabs">
+          <button class="sub-pill ${state.quizSource === "pib" ? "active" : ""}" data-qsrc="pib">PIB क्विज़</button>
+          <button class="sub-pill ${state.quizSource === "ncert" ? "active" : ""}" data-qsrc="ncert">NCERT क्विज़</button>
+        </div>
+        <div class="card-kicker">
+          <span class="slide-tag">${escapeHtml(q.type || "UPSC/PCS")} पैटर्न</span>
+          <span class="slide-num">प्रश्न ${slide.idx + 1} / ${slide.total}</span>
+        </div>
+        <p class="q-question">${escapeHtml(q.question)}</p>
+        <div class="opt-list">${optsHtml}</div>
+        ${
+          answered
+            ? `<div class="q-explain"><strong>व्याख्या:</strong> ${escapeHtml(q.explanation || "")}</div>`
+            : ""
+        }
+        <div class="score-banner">
+          <span><strong>आपका स्कोर:</strong> ${score} / ${allItems.length}</span>
+          <button id="resetQuizBtn" class="sub-pill" type="button">क्विज़ रीसेट करें</button>
+        </div>
+      </article>
+    `;
+  } else if (slide.kind === "ncert-para") {
+    const d = slide.meta;
+    html = `
+      <article class="slide-card ${animClass}">
+        <div class="card-kicker">
+          <span class="slide-tag">DAY ${d.day} · ${escapeHtml(d.subject)}</span>
+          <span class="slide-num">${escapeHtml(d.class)} · अध्याय ${d.chapter_no}</span>
+        </div>
+        <h1 class="slide-title">${escapeHtml(d.chapter)}</h1>
+        <div class="slide-meta">
+          <strong>पुस्तक:</strong> ${escapeHtml(d.book)} &nbsp;|&nbsp; <strong>आसान समझ — भाग ${slide.part}</strong>
+        </div>
+        <div class="slide-body">
+          ${slide.paras.map((p) => `<p>${escapeHtml(p)}</p>`).join("")}
+        </div>
+      </article>
+    `;
+  } else if (slide.kind === "ncert-notes") {
+    const d = slide.meta;
+    html = `
+      <article class="slide-card ${animClass}">
+        <div class="card-kicker">
+          <span class="slide-tag">DAY ${d.day} · रिवीजन नोट्स</span>
+          <span class="slide-num">${escapeHtml(d.class)} · अध्याय ${d.chapter_no}</span>
+        </div>
+        <h1 class="slide-title">${escapeHtml(d.chapter)} — Exam-Ready नोट्स</h1>
+        <div class="slide-body">
+          <ul>
+            ${slide.notes.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}
+          </ul>
+        </div>
+      </article>
+    `;
+  } else if (slide.kind === "ncert-mains") {
+    const d = slide.meta;
+    const mq = slide.mq;
+    html = `
+      <article class="slide-card ${animClass}">
+        <div class="card-kicker">
+          <span class="slide-tag">UPSC MAINS अभ्यास · प्रश्न ${slide.qNo}</span>
+          <span class="slide-num">${escapeHtml(d.subject)}</span>
+        </div>
+        <h1 class="slide-title">${escapeHtml(mq.question)}</h1>
+        <div class="slide-meta">मॉडल उत्तर संरचना (Intro · Body · Conclusion)</div>
+        <div class="slide-body">
+          <ul>
+            <li><strong>भूमिका (Intro):</strong> ${escapeHtml(mq.intro)}</li>
+            ${(mq.body || []).map((b) => `<li><strong>मुख्य भाग:</strong> ${escapeHtml(b)}</li>`).join("")}
+            <li><strong>निष्कर्ष (Conclusion):</strong> ${escapeHtml(mq.conclusion)}</li>
+          </ul>
+        </div>
+      </article>
+    `;
+  }
+
+  container.innerHTML = html;
+
+  // Bind quiz dynamic controls
+  container.querySelectorAll(".opt-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const qIdx = Number(btn.dataset.qidx);
       const oIdx = Number(btn.dataset.oidx);
-      state.answers[`${state.quizSource}-${qIdx}`] = oIdx;
-      renderQuiz();
+      state.answers[`${state.quizSource}-${state.slideIndex}`] = oIdx;
+      state.direction = "none";
+      renderCurrentSlide();
     });
   });
+
+  container.querySelectorAll("[data-qsrc]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.quizSource = btn.dataset.qsrc;
+      state.slideIndex = 0;
+      state.direction = "next";
+      renderCurrentSlide();
+    });
+  });
+
+  const resetBtn = $("#resetQuizBtn");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      Object.keys(state.answers).forEach((k) => {
+        if (k.startsWith(`${state.quizSource}-`)) delete state.answers[k];
+      });
+      state.slideIndex = 0;
+      state.direction = "prev";
+      renderCurrentSlide();
+    });
+  }
+
+  updateNavUI(state.slideIndex, slides.length);
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function renderNcert() {
-  const box = $("#ncertContent");
-  const d = state.ncertData;
-  if (!d) {
-    box.innerHTML = `<div class="empty-state">आज का NCERT अध्याय अभी उपलब्ध नहीं है।</div>`;
+function updateNavUI(idx, total) {
+  const counter = $("#slideCounter");
+  const fill = $("#progressFill");
+  const prevBtn = $("#prevBtn");
+  const nextBtn = $("#nextBtn");
+  const dotsBox = $("#slideDots");
+
+  if (!total) {
+    counter.textContent = "00 / 00";
+    fill.style.width = "0%";
+    prevBtn.disabled = true;
+    nextBtn.disabled = true;
+    dotsBox.innerHTML = "";
     return;
   }
 
-  box.innerHTML = `
-    <div class="ncert-block">
-      <div class="card-top">
-        <span class="card-num">DAY ${d.day} · ${escapeHtml(d.subject)}</span>
-        <span class="gs-badge">${escapeHtml(d.class)} · ${escapeHtml(d.book)}</span>
-      </div>
-      <h2>अध्याय ${d.chapter_no}: ${escapeHtml(d.chapter)}</h2>
-      <h3>1. अध्याय की आसान समझ (UPSC Basic Understanding)</h3>
-      ${(d.understanding_paragraphs || []).map((p) => `<p class="ncert-para">${escapeHtml(p)}</p>`).join("")}
-    </div>
+  counter.textContent = `${String(idx + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}`;
+  fill.style.width = `${((idx + 1) / total) * 100}%`;
+  prevBtn.disabled = idx === 0;
+  nextBtn.disabled = idx === total - 1;
 
-    <div class="ncert-block">
-      <h3>2. शॉर्ट रिवीजन नोट्स (Exam-Ready Points)</h3>
-      <ul>
-        ${(d.revision_notes || []).map((n) => `<li>${escapeHtml(n)}</li>`).join("")}
-      </ul>
-    </div>
+  dotsBox.innerHTML = "";
+  for (let i = 0; i < total; i++) {
+    const dot = document.createElement("span");
+    dot.className = `dot ${i === idx ? "active" : ""}`;
+    dot.onclick = () => {
+      state.direction = i >= state.slideIndex ? "next" : "prev";
+      state.slideIndex = i;
+      renderCurrentSlide();
+    };
+    dotsBox.appendChild(dot);
+  }
+}
 
-    <div class="ncert-block">
-      <h3>3. Mains उत्तर-लेखन अभ्यास (मॉडल उत्तर संरचना देखें)</h3>
-      ${(d.mains_questions || [])
-        .map(
-          (m, idx) => `
-          <details class="mains-card">
-            <summary>Mains प्रश्न ${idx + 1}: ${escapeHtml(m.question)}</summary>
-            <ul>
-              <li><strong>भूमिका (Intro):</strong> ${escapeHtml(m.intro)}</li>
-              ${(m.body || []).map((b) => `<li><strong>मुख्य भाग:</strong> ${escapeHtml(b)}</li>`).join("")}
-              <li><strong>निष्कर्ष (Conclusion):</strong> ${escapeHtml(m.conclusion)}</li>
-            </ul>
-          </details>
-        `
-        )
-        .join("")}
-    </div>
-  `;
+function goPrev() {
+  if (state.slideIndex > 0) {
+    state.direction = "prev";
+    state.slideIndex -= 1;
+    renderCurrentSlide();
+  }
+}
+
+function goNext() {
+  const total = getSlides().length;
+  if (state.slideIndex < total - 1) {
+    state.direction = "next";
+    state.slideIndex += 1;
+    renderCurrentSlide();
+  }
 }
 
 function bindEvents() {
   $$(".tab").forEach((tab) => {
     tab.addEventListener("click", () => {
       state.activeTab = tab.dataset.tab;
+      state.slideIndex = 0;
+      state.direction = "next";
       $$(".tab").forEach((t) => {
         t.classList.toggle("active", t === tab);
         t.setAttribute("aria-selected", t === tab ? "true" : "false");
       });
-      $$(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${state.activeTab}`));
+      renderCurrentSlide();
     });
   });
 
-  $$(".mode-pill").forEach((pill) => {
-    pill.addEventListener("click", () => {
-      state.quizSource = pill.dataset.quizSource;
-      $$(".mode-pill").forEach((p) => p.classList.toggle("active", p === pill));
-      renderQuiz();
-    });
+  $("#prevBtn").addEventListener("click", goPrev);
+  $("#nextBtn").addEventListener("click", goNext);
+
+  $("#themeToggle").addEventListener("click", () => {
+    applyTheme(state.theme === "day" ? "night" : "day");
   });
 
-  $("#resetQuizBtn").addEventListener("click", () => {
-    Object.keys(state.answers).forEach((k) => {
-      if (k.startsWith(`${state.quizSource}-`)) delete state.answers[k];
-    });
-    renderQuiz();
-  });
-
-  $("#searchInput").addEventListener("input", (e) => {
-    state.searchQuery = e.target.value;
-    if (state.activeTab !== "pib") {
-      document.querySelector('.tab[data-tab="pib"]').click();
-    }
-    renderPibList();
-  });
+  $("#fontMinus").addEventListener("click", () => applyFontSize(state.fontSize - 1.5));
+  $("#fontPlus").addEventListener("click", () => applyFontSize(state.fontSize + 1.5));
 
   $("#dateSelect").addEventListener("change", (e) => {
     loadDateContent(e.target.value);
   });
+
+  // Keyboard navigation
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") goPrev();
+    else if (e.key === "ArrowRight") goNext();
+  });
+
+  // Touch swipe navigation
+  let touchStartX = 0;
+  let touchStartY = 0;
+  const stage = $("#swipeStage");
+
+  stage.addEventListener(
+    "touchstart",
+    (e) => {
+      touchStartX = e.changedTouches[0].screenX;
+      touchStartY = e.changedTouches[0].screenY;
+    },
+    { passive: true }
+  );
+
+  stage.addEventListener(
+    "touchend",
+    (e) => {
+      const dx = e.changedTouches[0].screenX - touchStartX;
+      const dy = e.changedTouches[0].screenY - touchStartY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        if (dx < 0) goNext();
+        else goPrev();
+      }
+    },
+    { passive: true }
+  );
 }
 
 init();
