@@ -25,7 +25,7 @@ def generate_lesson_with_gemini(chapter_info: dict, api_key: str) -> dict:
         '    "पैराग्राफ 3: मुख्य अवधारणा भाग-2 उदाहरण सहित (100-130 शब्द)",\n'
         '    "पैराग्राफ 4: मुख्य अवधारणा भाग-3 और तुलनात्मक विश्लेषण (100-130 शब्द)",\n'
         '    "पैराग्राफ 5: मुख्य अवधारणा भाग-4 / चुनौतियाँ व समाधान (100-130 शब्द)",\n'
-        '    "पैराग्राफ 6: UPSC Prelims और Mains के लिए समग्र जुड़ाव व निष्कर्ष (90-120 शब्द)"\n'
+        '    "पैराग्राफ 6: ALL EXAM (Prelims एवं Mains) के लिए समग्र जुड़ाव व निष्कर्ष (90-120 शब्द)"\n'
         "  ],\n"
         '  "revision_notes": [\n'
         '    "विस्तृत परीक्षा बिंदु / परिभाषा / तथ्य 1 (25-40 शब्द)",\n'
@@ -43,13 +43,13 @@ def generate_lesson_with_gemini(chapter_info: dict, api_key: str) -> dict:
         "  ],\n"
         '  "mains_questions": [\n'
         "    {\n"
-        '      "question": "UPSC Mains प्रश्न 1 (150 शब्द)",\n'
+        '      "question": "ALL EXAM Mains प्रश्न 1 (150 शब्द)",\n'
         '      "intro": "भूमिका में क्या लिखें (1-2 वाक्य)",\n'
         '      "body": ["मुख्य बिंदु 1", "मुख्य बिंदु 2", "मुख्य बिंदु 3"],\n'
         '      "conclusion": "निष्कर्ष में क्या लिखें (1-2 वाक्य)"\n'
         "    },\n"
         "    {\n"
-        '      "question": "UPSC Mains प्रश्न 2 (250 शब्द)",\n'
+        '      "question": "ALL EXAM Mains प्रश्न 2 (250 शब्द)",\n'
         '      "intro": "भूमिका में क्या लिखें (1-2 वाक्य)",\n'
         '      "body": ["मुख्य बिंदु 1", "मुख्य बिंदु 2", "मुख्य बिंदु 3"],\n'
         '      "conclusion": "निष्कर्ष में क्या लिखें (1-2 वाक्य)"\n'
@@ -57,7 +57,7 @@ def generate_lesson_with_gemini(chapter_info: dict, api_key: str) -> dict:
         "  ],\n"
         '  "prelims_mcqs": [\n'
         "    {\n"
-        '      "type": "UPSC" या "PCS",\n'
+        '      "type": "ALL EXAM",\n'
         '      "question": "सवाल (अधिकतम 260 अक्षर ताकि Telegram Poll में फिट हो)। UPSC सवालों में 1. व 2. कथन रखें।",\n'
         '      "options": ["विकल्प A", "विकल्प B", "विकल्प C", "विकल्प D"],\n'
         '      "correct_option_id": 0,\n'
@@ -131,7 +131,7 @@ def main() -> int:
     lesson = generate_lesson_with_gemini(chapter, api_key)
 
     lines = [
-        f"# डेली NCERT UPSC क्लास — दिन {day_num} ({today_str})",
+        f"# डेली NCERT ALL EXAM क्लास — दिन {day_num} ({today_str})",
         "",
         f"स्रोत: NCERT ({chapter['class']} — {chapter['book']}) | विषय: {chapter['subject']}",
         "",
@@ -139,7 +139,7 @@ def main() -> int:
         "",
         f"## अध्याय {chapter['chapter_no']}: {chapter['chapter']}",
         "",
-        "### 1. अध्याय की आसान समझ (UPSC Basic Understanding)",
+        "### 1. अध्याय की आसान समझ (ALL EXAM Basic Understanding)",
         f"**मंत्रालय:** {chapter['subject']}  |  **दिनांक:** {chapter['class']} ({chapter['book']})",
         "",
     ]
@@ -157,7 +157,7 @@ def main() -> int:
     lines.append("")
     lines.append("---")
     lines.append("")
-    lines.append("### 3. Mains उत्तर-लेखन अभ्यास (UPSC Pattern)")
+    lines.append("### 3. Mains उत्तर-लेखन अभ्यास (ALL EXAM Pattern)")
     lines.append("")
 
     for idx, mq in enumerate(lesson["mains_questions"], start=1):
@@ -171,7 +171,7 @@ def main() -> int:
 
     lines.append("---")
     lines.append("")
-    lines.append("## अभ्यास प्रश्न: 5 Prelims सवाल (UPSC / PCS पैटर्न)")
+    lines.append("## अभ्यास प्रश्न: 5 Prelims सवाल (ALL EXAM पैटर्न)")
     lines.append("")
 
     labels = ["(a)", "(b)", "(c)", "(d)"]
@@ -179,7 +179,7 @@ def main() -> int:
     quiz_items = []
     web_mcqs = []
     for idx, mcq in enumerate(lesson["prelims_mcqs"][:5], start=1):
-        q_type = mcq.get("type", "UPSC")
+        q_type = "ALL EXAM"
         q_text = str(mcq["question"]).strip()
         opts = [str(o).strip()[:95] for o in mcq["options"][:4]]
         c_idx = int(mcq.get("correct_option_id", 0))

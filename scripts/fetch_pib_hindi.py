@@ -195,7 +195,7 @@ def enhance_with_gemini(releases: list[dict[str, object]], api_key: str) -> dict
         "  ],\n"
         '  "mcqs": [\n'
         "    {\n"
-        '      "type": "UPSC" या "PCS",\n'
+        '      "type": "ALL EXAM",\n'
         '      "question": "सवाल का टेक्स्ट (अधिकतम 260 अक्षर ताकि Telegram Poll में फिट हो)। UPSC सवालों में 1. व 2. कथन रखें।",\n'
         '      "options": ["विकल्प A", "विकल्प B", "विकल्प C", "विकल्प D"],\n'
         '      "correct_option_id": 0,\n'
@@ -288,7 +288,7 @@ def generate_fallback_mcqs(releases: list[dict[str, object]], max_q: int = 10) -
                 correct_opt = "(a) केवल 1"
                 explain = f"कथन 1 सही है ({ministry}); कथन 2 गलत है।"
 
-            q_lines.append(f"### प्रश्न {idx} (UPSC पैटर्न): '{short_t}' के संदर्भ में निम्नलिखित कथनों पर विचार कीजिए:")
+            q_lines.append(f"### प्रश्न {idx} (ALL EXAM पैटर्न): '{short_t}' के संदर्भ में निम्नलिखित कथनों पर विचार कीजिए:")
             q_lines.append(f"1. {stmt1}")
             q_lines.append(f"2. {stmt2}")
             q_lines.append("")
@@ -298,7 +298,7 @@ def generate_fallback_mcqs(releases: list[dict[str, object]], max_q: int = 10) -
             q_lines.append("- (d) न तो 1, न ही 2")
             q_lines.append("")
 
-            poll_q = f"Q{idx} (UPSC): '{short_t}'\n1. {stmt1}\n2. {trim_sentence(stmt2, 22)}"
+            poll_q = f"Q{idx} (ALL EXAM): '{short_t}'\n1. {stmt1}\n2. {trim_sentence(stmt2, 22)}"
             if len(poll_q) > 295:
                 poll_q = poll_q[:292] + "..."
             quiz_items.append({
@@ -316,12 +316,12 @@ def generate_fallback_mcqs(releases: list[dict[str, object]], max_q: int = 10) -
             correct_opt = f"{labels[insert_pos]} {ministry}"
             explain = f"आधिकारिक PIB विज्ञप्ति के अनुसार यह विषय {ministry} से संबंधित है।"
 
-            q_lines.append(f"### प्रश्न {idx} (PCS पैटर्न): हाल ही में समाचारों में रहा '{short_t}' किस मंत्रालय/संस्थान से संबंधित है?")
+            q_lines.append(f"### प्रश्न {idx} (ALL EXAM पैटर्न): हाल ही में समाचारों में रहा '{short_t}' किस मंत्रालय/संस्थान से संबंधित है?")
             for lbl, opt in zip(labels, options):
                 q_lines.append(f"- {lbl} {opt}")
             q_lines.append("")
 
-            poll_q = f"Q{idx} (PCS): हाल ही में चर्चित '{short_t}' किस मंत्रालय/संस्थान से संबंधित है?"
+            poll_q = f"Q{idx} (ALL EXAM): हाल ही में चर्चित '{short_t}' किस मंत्रालय/संस्थान से संबंधित है?"
             if len(poll_q) > 295:
                 poll_q = poll_q[:292] + "..."
             quiz_items.append({
@@ -382,7 +382,7 @@ def main() -> int:
     lines = [
         f"# PIB डेली करंट अफेयर्स कैप्सूल ({today_ist})",
         "",
-        "स्रोत: [प्रेस इन्फॉर्मेशन ब्यूरो (PIB)](https://pib.gov.in) | टॉप 10 परीक्षा-उपयोगी खबरें + 10 UPSC/PCS प्रश्न",
+        "स्रोत: [प्रेस इन्फॉर्मेशन ब्यूरो (PIB)](https://pib.gov.in) | टॉप 10 परीक्षा-उपयोगी खबरें + 10 ALL EXAM प्रश्न",
         "",
         "---",
         "",
@@ -435,7 +435,7 @@ def main() -> int:
         ans_lines = []
         quiz_items = []
         for idx, mcq in enumerate(ai_data["mcqs"][:10], start=1):
-            q_type = mcq.get("type", "UPSC")
+            q_type = "ALL EXAM"
             q_text = str(mcq["question"]).strip()
             opts = [str(o).strip()[:95] for o in mcq["options"][:4]]
             c_idx = int(mcq.get("correct_option_id", 0))
@@ -491,9 +491,9 @@ def main() -> int:
             lines.append("---")
             lines.append("")
         q_lines, ans_lines, quiz_items = generate_fallback_mcqs(top_releases, max_q=10)
-        web_mcqs = [{"type": "UPSC/PCS", **q} for q in quiz_items]
+        web_mcqs = [{"type": "ALL EXAM", **q} for q in quiz_items]
 
-    lines.append("## अभ्यास प्रश्न: 10 संभावित सवाल (UPSC एवं State PCS पैटर्न)")
+    lines.append("## अभ्यास प्रश्न: 10 संभावित सवाल (ALL EXAM पैटर्न)")
     lines.append("")
     lines.extend(q_lines)
     lines.append("---")

@@ -266,7 +266,7 @@ function renderQuizCard(slide, slidesTotal, headerHtml) {
     <article class="slide-card ${animClass}">
       ${headerHtml}
       <div class="card-kicker">
-        <span class="slide-tag">${escapeHtml(q.type || "UPSC/PCS")} पैटर्न${q.day_date ? ` · ${escapeHtml(q.day_date)}` : ""}</span>
+        <span class="slide-tag">ALL EXAM पैटर्न${q.day_date ? ` · ${escapeHtml(q.day_date)}` : ""}</span>
         <span class="slide-num">प्रश्न ${slide.idx + 1} / ${slidesTotal}</span>
       </div>
       <p class="q-question">${escapeHtml(q.question)}</p>
@@ -395,7 +395,7 @@ function renderCurrentSlide() {
     html = `
       <article class="slide-card ${animClass}">
         <div class="card-kicker">
-          <span class="slide-tag">UPSC MAINS अभ्यास · प्रश्न ${slide.qNo}</span>
+          <span class="slide-tag">ALL EXAM MAINS अभ्यास · प्रश्न ${slide.qNo}</span>
           <span class="slide-num">${escapeHtml(d.subject)}</span>
         </div>
         <h1 class="slide-title">${escapeHtml(mq.question)}</h1>
